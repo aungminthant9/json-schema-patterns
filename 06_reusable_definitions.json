@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/reusable-definitions.json",
+  "title": "Reusable Definitions — E-Commerce Data Model",
+  "description": "Demonstrates advanced use of $defs and $ref for building a scalable, DRY (Don't Repeat Yourself) schema library. Common types like Address, Money, ContactInfo, and TimestampedRecord are defined once and referenced throughout. The root object represents a full E-Commerce snapshot composing all reusable definitions.",
+
+  "$defs": {
+
+    "UUID": {
+      "title": "UUID v4",
+      "description": "Standard UUID v4 string identifier.",
+      "type": "string",
+      "format": "uuid",
+      "examples": ["550e8400-e29b-41d4-a716-446655440000"]
+    },
+
+    "NonEmptyString": {
+      "title": "Non-Empty String",
+      "type": "string",
+      "minLength": 1
+    },
+
+    "ISODate": {
+      "title": "ISO 8601 Date",
+      "type": "string",
+      "format": "date"
+    },
+
+    "ISODateTime": {
+      "title": "ISO 8601 Date-Time",
+      "type": "string",
+      "format": "date-time"
+    },
+
+    "CurrencyCode": {
+      "title": "ISO 4217 Currency Code",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "examples": ["USD", "EUR", "GBP", "JPY"]
+    },
+
+    "CountryCode": {
+      "title": "ISO 3166-1 Alpha-2 Country Code",
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "examples": ["US", "GB", "DE"]
+    },
+
+    "Money": {
+      "title": "Monetary Amount",
+      "description": "A financial amount stored as an integer of minor units (e.g., cents) paired with a currency code. Avoids floating-point precision errors.",
+      "type": "object",
+      "required": ["minorUnits", "currency"],
+      "properties": {
+        "minorUnits": {
+          "title": "Amount in Minor Units",
+          "description": "e.g., 2999 = $29.99 USD, 1500 = £15.00 GBP",
+          "type": "integer",
+          "minimum": 0
+        },
+        "currency": { "$ref": "#/$defs/CurrencyCode" }
+      },
+      "additionalProperties": false,
+      "examples": [
+        { "minorUnits": 2999, "currency": "USD" },
+        { "minorUnits": 1500, "currency": "GBP" }
+      ]
+    },
+
+    "Address": {
+      "title": "Postal Address",
+      "description": "A standardized postal address. Reused across customer, vendor, warehouse, and shipping schemas.",
+      "type": "object",
+      "required": ["line1", "city", "country"],
+      "properties": {
+        "line1": { "$ref": "#/$defs/NonEmptyString", "title": "Address Line 1" },
+        "line2": { "type": ["string", "null"], "title": "Address Line 2", "default": null },
+        "city": { "$ref": "#/$defs/NonEmptyString" },
+        "stateRegion": { "type": ["string", "null"], "default": null },
+        "postalCode": { "type": ["string", "null"], "default": null },
+        "country": { "$ref": "#/$defs/CountryCode" }
+      },
+      "additionalProperties": false
+    },
+
+    "ContactInfo": {
+      "title": "Contact Information",
+      "type": "object",
+      "properties": {
+        "name": { "type": ["string", "null"], "default": null },
+        "email": { "type": ["string", "null"], "format": "email", "default": null },
+        "phone": { "type": ["string", "null"], "default": null }
+      },
+      "additionalProperties": false
+    },
+
+    "TimestampedRecord": {
+      "title": "Auditable Timestamp Fields",
+      "description": "Standard audit fields added to all persistent records via allOf composition.",
+      "type": "object",
+      "required": ["createdAt"],
+      "properties": {
+        "createdAt": { "$ref": "#/$defs/ISODateTime", "title": "Created At" },
+        "updatedAt": {
+          "title": "Last Updated At",
+          "oneOf": [
+            { "$ref": "#/$defs/ISODateTime" },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "deletedAt": {
+          "title": "Soft-Deleted At",
+          "description": "Non-null means this record is soft-deleted.",
+          "oneOf": [
+            { "$ref": "#/$defs/ISODateTime" },
+            { "type": "null" }
+          ],
+          "default": null
+        }
+      }
+    },
+
+    "ProductVariant": {
+      "title": "Product Variant",
+      "description": "A single purchasable variant of a product (e.g., Blue / Large).",
+      "type": "object",
+      "required": ["variantId", "sku", "price", "stockQuantity"],
+      "properties": {
+        "variantId": { "$ref": "#/$defs/UUID" },
+        "sku": { "$ref": "#/$defs/NonEmptyString" },
+        "attributes": {
+          "title": "Variant Attributes",
+          "description": "Key-value pairs describing this variant (e.g., {\"color\": \"blue\", \"size\": \"L\"}).",
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "default": {}
+        },
+        "price": { "$ref": "#/$defs/Money" },
+        "compareAtPrice": {
+          "title": "Original / Strikethrough Price",
+          "description": "Optional pre-sale price. Used to show a discount on the storefront.",
+          "oneOf": [
+            { "$ref": "#/$defs/Money" },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "stockQuantity": {
+          "title": "Available Stock",
+          "type": "integer",
+          "minimum": 0
+        },
+        "barcode": { "type": ["string", "null"], "default": null }
+      }
+    },
+
+    "Product": {
+      "title": "Product",
+      "description": "A catalog product with one or more purchasable variants.",
+      "type": "object",
+      "required": ["productId", "title", "status", "variants"],
+      "allOf": [
+        { "$ref": "#/$defs/TimestampedRecord" },
+        {
+          "properties": {
+            "productId": { "$ref": "#/$defs/UUID" },
+            "title": { "$ref": "#/$defs/NonEmptyString" },
+            "description": { "type": ["string", "null"], "default": null },
+            "vendor": { "type": ["string", "null"], "default": null },
+            "category": { "type": ["string", "null"], "default": null },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" },
+              "uniqueItems": true,
+              "default": []
+            },
+            "status": {
+              "type": "string",
+              "enum": ["active", "draft", "archived"]
+            },
+            "variants": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/ProductVariant" }
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["url"],
+                "properties": {
+                  "url": { "type": "string", "format": "uri" },
+                  "altText": { "type": ["string", "null"], "default": null },
+                  "position": { "type": "integer", "minimum": 0, "default": 0 }
+                }
+              },
+              "default": []
+            }
+          }
+        }
+      ]
+    },
+
+    "Customer": {
+      "title": "Customer",
+      "description": "A registered customer account.",
+      "type": "object",
+      "required": ["customerId", "email"],
+      "allOf": [
+        { "$ref": "#/$defs/TimestampedRecord" },
+        {
+          "properties": {
+            "customerId": { "$ref": "#/$defs/UUID" },
+            "email": { "type": "string", "format": "email" },
+            "firstName": { "type": ["string", "null"], "default": null },
+            "lastName": { "type": ["string", "null"], "default": null },
+            "defaultAddress": {
+              "oneOf": [
+                { "$ref": "#/$defs/Address" },
+                { "type": "null" }
+              ],
+              "default": null
+            },
+            "contact": { "$ref": "#/$defs/ContactInfo" },
+            "loyaltyTier": {
+              "type": ["string", "null"],
+              "enum": ["bronze", "silver", "gold", "platinum", null],
+              "default": null
+            }
+          }
+        }
+      ]
+    }
+
+  },
+
+
+  "type": "object",
+  "required": ["snapshotId", "generatedAt", "products", "customers"],
+  "properties": {
+    "snapshotId": { "$ref": "#/$defs/UUID" },
+    "generatedAt": { "$ref": "#/$defs/ISODateTime" },
+    "products": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Product" }
+    },
+    "customers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Customer" }
+    }
+  }
+}

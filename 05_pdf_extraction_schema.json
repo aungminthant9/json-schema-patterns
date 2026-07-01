@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/pdf-extraction.json",
+  "title": "Medical Insurance Claim — PDF Extraction Schema",
+  "description": "Schema designed to extract structured data from unstructured Medical Insurance Claim PDF documents (typically 5-40 pages). Models all key entities found in industry-standard CMS-1500 and UB-04 claim forms. Handles variability across payers, providers, and form versions by marking all ambiguous fields as optional with nullable types.",
+  "type": "object",
+
+  "required": ["extractionMetadata", "claimHeader", "patient", "provider", "diagnosisCodes", "servicelines"],
+
+  "properties": {
+
+    "extractionMetadata": {
+      "title": "Extraction Metadata",
+      "description": "Information about the extraction process itself — not part of the original document.",
+      "type": "object",
+      "required": ["sourceFileName", "extractedAt", "formType", "confidenceScore"],
+      "properties": {
+        "sourceFileName": {
+          "title": "Source PDF File Name",
+          "type": "string",
+          "examples": ["claim_2024_john_doe_bcbs.pdf"]
+        },
+        "extractedAt": {
+          "title": "Extraction Timestamp",
+          "type": "string",
+          "format": "date-time"
+        },
+        "formType": {
+          "title": "Claim Form Type",
+          "description": "Standard form layout detected in the PDF.",
+          "type": "string",
+          "enum": ["CMS-1500", "UB-04", "ADA-2012", "UNKNOWN"]
+        },
+        "pageCount": {
+          "title": "Total PDF Page Count",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "default": null
+        },
+        "confidenceScore": {
+          "title": "Overall Extraction Confidence",
+          "description": "Composite confidence score for this extraction (0.0 = no confidence, 1.0 = fully confident).",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "extractionWarnings": {
+          "title": "Extraction Warnings",
+          "description": "Human-readable list of fields that could not be confidently extracted.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    },
+
+    "claimHeader": {
+      "title": "Claim Header",
+      "description": "Top-level claim identifiers and dates.",
+      "type": "object",
+      "required": ["claimNumber"],
+      "properties": {
+        "claimNumber": {
+          "title": "Claim Number",
+          "description": "Unique claim ID assigned by the provider or clearinghouse.",
+          "type": "string"
+        },
+        "claimType": {
+          "title": "Claim Type",
+          "type": ["string", "null"],
+          "enum": ["professional", "institutional", "dental", null],
+          "default": null
+        },
+        "dateOfService": {
+          "title": "Primary Date of Service",
+          "type": ["string", "null"],
+          "format": "date",
+          "default": null
+        },
+        "dateSubmitted": {
+          "title": "Date Submitted to Payer",
+          "type": ["string", "null"],
+          "format": "date",
+          "default": null
+        },
+        "totalCharges": {
+          "title": "Total Billed Charges",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "default": null
+        },
+        "billingNPI": {
+          "title": "Billing NPI",
+          "description": "National Provider Identifier of the billing entity.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{10}$",
+          "default": null
+        }
+      }
+    },
+
+    "patient": {
+      "title": "Patient Information",
+      "type": "object",
+      "required": ["lastName", "firstName"],
+      "properties": {
+        "lastName": { "type": "string" },
+        "firstName": { "type": "string" },
+        "middleName": { "type": ["string", "null"], "default": null },
+        "dateOfBirth": { "type": ["string", "null"], "format": "date", "default": null },
+        "gender": {
+          "type": ["string", "null"],
+          "enum": ["M", "F", "U", null],
+          "default": null
+        },
+        "memberId": {
+          "title": "Insurance Member ID",
+          "type": ["string", "null"],
+          "default": null
+        },
+        "groupNumber": {
+          "title": "Insurance Group Number",
+          "type": ["string", "null"],
+          "default": null
+        },
+        "address": {
+          "type": ["object", "null"],
+          "properties": {
+            "street": { "type": ["string", "null"] },
+            "city": { "type": ["string", "null"] },
+            "state": { "type": ["string", "null"] },
+            "zip": { "type": ["string", "null"] }
+          },
+          "default": null
+        },
+        "relationshipToInsured": {
+          "type": ["string", "null"],
+          "enum": ["self", "spouse", "child", "other", null],
+          "default": null
+        }
+      }
+    },
+
+    "provider": {
+      "title": "Treating Provider",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "npi": { "type": ["string", "null"], "pattern": "^[0-9]{10}$", "default": null },
+        "taxId": { "type": ["string", "null"], "default": null },
+        "specialty": { "type": ["string", "null"], "default": null },
+        "licenseNumber": { "type": ["string", "null"], "default": null },
+        "facilityName": { "type": ["string", "null"], "default": null },
+        "address": {
+          "type": ["object", "null"],
+          "properties": {
+            "street": { "type": ["string", "null"] },
+            "city": { "type": ["string", "null"] },
+            "state": { "type": ["string", "null"] },
+            "zip": { "type": ["string", "null"] }
+          },
+          "default": null
+        },
+        "phone": { "type": ["string", "null"], "default": null }
+      }
+    },
+
+    "diagnosisCodes": {
+      "title": "ICD Diagnosis Codes",
+      "description": "List of ICD-10 (or ICD-9) diagnosis codes, in order of priority. First code is primary diagnosis.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "title": "ICD Code",
+            "type": "string",
+            "pattern": "^[A-Z][0-9]{1,2}\\.?[0-9A-Z]{0,4}$",
+            "examples": ["M54.5", "J18.9"]
+          },
+          "codeVersion": {
+            "title": "ICD Version",
+            "type": ["string", "null"],
+            "enum": ["ICD-10", "ICD-9", null],
+            "default": null
+          },
+          "description": {
+            "title": "Diagnosis Description",
+            "description": "Human-readable label for the code, extracted from the document if present.",
+            "type": ["string", "null"],
+            "default": null
+          },
+          "isPrimary": {
+            "title": "Is Primary Diagnosis",
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+
+    "servicelines": {
+      "title": "Service Lines",
+      "description": "Each billed procedure on the claim. Mirrors CMS-1500 lines 21-33 or UB-04 revenue lines.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["lineNumber", "procedureCode", "dateOfService", "chargeAmount"],
+        "properties": {
+          "lineNumber": { "type": "integer", "minimum": 1 },
+          "dateOfService": {
+            "title": "Date of Service for this Line",
+            "type": "string",
+            "format": "date"
+          },
+          "placeOfService": {
+            "title": "Place of Service Code",
+            "description": "CMS-approved 2-digit code (e.g., 11=Office, 21=Inpatient Hospital).",
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{2}$",
+            "default": null
+          },
+          "procedureCode": {
+            "title": "CPT / HCPCS Procedure Code",
+            "type": "string",
+            "examples": ["99213", "A0428"]
+          },
+          "modifiers": {
+            "title": "Procedure Modifiers",
+            "description": "Up to 4 two-character modifiers.",
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Z0-9]{2}$" },
+            "maxItems": 4,
+            "default": []
+          },
+          "diagnosisPointers": {
+            "title": "Diagnosis Code Pointers",
+            "description": "1-based indexes into the diagnosisCodes array that apply to this line.",
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "minItems": 1,
+            "maxItems": 4,
+            "default": [1]
+          },
+          "units": {
+            "title": "Units / Days",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "default": null
+          },
+          "chargeAmount": {
+            "title": "Billed Charge for this Line",
+            "type": "number",
+            "minimum": 0
+          },
+          "allowedAmount": {
+            "title": "Payer Allowed Amount",
+            "description": "Amount payer deems payable. Null if not yet adjudicated.",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "default": null
+          },
+          "paidAmount": {
+            "title": "Amount Paid by Payer",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "default": null
+          },
+          "patientResponsibility": {
+            "title": "Patient Responsibility (Copay/Deductible/Coinsurance)",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "default": null
+          },
+          "adjustmentReasonCodes": {
+            "title": "Claim Adjustment Reason Codes (CARCs)",
+            "description": "Standard codes explaining any payment reduction.",
+            "type": "array",
+            "items": { "type": "string" },
+            "default": []
+          }
+        }
+      }
+    },
+
+    "payer": {
+      "title": "Primary Payer (Insurance Company)",
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": "string" },
+        "payerId": { "type": ["string", "null"], "default": null },
+        "address": { "type": ["string", "null"], "default": null },
+        "planName": { "type": ["string", "null"], "default": null }
+      },
+      "default": null
+    },
+
+    "secondaryPayer": {
+      "title": "Secondary Payer (Coordination of Benefits)",
+      "description": "Present when the patient has dual insurance coverage.",
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": "string" },
+        "memberId": { "type": ["string", "null"], "default": null }
+      },
+      "default": null
+    }
+
+  },
+
+  "additionalProperties": false
+}

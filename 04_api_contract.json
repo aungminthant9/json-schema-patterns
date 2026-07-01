@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/api-contract.json",
+  "title": "Order Management API Contract",
+  "description": "Defines the complete API contract for the Order Management Service v2. Includes request bodies, success response bodies, and standardized error responses for all order lifecycle endpoints.",
+
+  "$defs": {
+
+    "ApiError": {
+      "title": "Standard API Error Response",
+      "description": "Returned on all 4xx and 5xx HTTP responses. Clients MUST check the 'code' field to handle errors programmatically.",
+      "type": "object",
+      "required": ["code", "message", "traceId"],
+      "properties": {
+        "code": {
+          "title": "Machine-Readable Error Code",
+          "type": "string",
+          "enum": [
+            "VALIDATION_ERROR",
+            "NOT_FOUND",
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "CONFLICT",
+            "RATE_LIMITED",
+            "INTERNAL_ERROR",
+            "SERVICE_UNAVAILABLE"
+          ]
+        },
+        "message": {
+          "title": "Human-Readable Error Description",
+          "type": "string"
+        },
+        "traceId": {
+          "title": "Distributed Trace ID",
+          "description": "UUID for correlating this error across services and logs.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "fieldErrors": {
+          "title": "Field-Level Validation Errors",
+          "description": "Present only when code is VALIDATION_ERROR. Lists each invalid field.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "required": ["field", "reason"],
+            "properties": {
+              "field": {
+                "title": "JSON Path of Invalid Field",
+                "type": "string",
+                "examples": ["lineItems[0].unitPrice", "customer.email"]
+              },
+              "reason": {
+                "title": "Reason for Validation Failure",
+                "type": "string"
+              },
+              "rejectedValue": {
+                "description": "The value that was rejected. Omitted for sensitive fields."
+              }
+            }
+          },
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "PaginationMeta": {
+      "title": "Pagination Metadata",
+      "description": "Standard pagination envelope returned on all list endpoints.",
+      "type": "object",
+      "required": ["page", "pageSize", "totalItems", "totalPages"],
+      "properties": {
+        "page": { "type": "integer", "minimum": 1 },
+        "pageSize": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "totalItems": { "type": "integer", "minimum": 0 },
+        "totalPages": { "type": "integer", "minimum": 0 },
+        "nextCursor": { "type": ["string", "null"], "default": null },
+        "prevCursor": { "type": ["string", "null"], "default": null }
+      }
+    },
+
+    "Money": {
+      "title": "Monetary Amount",
+      "description": "Represents a monetary value with explicit currency. Always use this type for financial fields.",
+      "type": "object",
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": {
+          "title": "Amount in Minor Units",
+          "description": "Integer representing cents (for USD/EUR etc.) or equivalent smallest unit. Avoids floating-point precision issues.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "currency": {
+          "title": "ISO 4217 Currency Code",
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    }
+
+  },
+
+  "title": "POST /orders — Create Order Request",
+  "description": "Request body schema for creating a new order. All fields documented with types, required status, and validation rules.",
+  "type": "object",
+
+  "required": ["customerId", "items", "shippingAddress"],
+
+  "properties": {
+
+    "customerId": {
+      "title": "Customer ID",
+      "description": "ID of the authenticated customer placing the order. Must exist in the Customers service.",
+      "type": "string",
+      "format": "uuid"
+    },
+
+    "idempotencyKey": {
+      "title": "Idempotency Key",
+      "description": "Client-generated UUID to prevent duplicate orders. If a request with the same key was already processed, the original response is returned.",
+      "type": ["string", "null"],
+      "format": "uuid",
+      "default": null
+    },
+
+    "items": {
+      "title": "Order Items",
+      "description": "One or more products being ordered. Each item must reference a valid SKU.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["sku", "quantity"],
+        "properties": {
+          "sku": {
+            "title": "Product SKU",
+            "type": "string",
+            "pattern": "^[A-Z0-9-]{3,20}$"
+          },
+          "quantity": {
+            "title": "Quantity Ordered",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "customizations": {
+            "title": "Item Customizations",
+            "description": "Optional key-value pairs for product variants (e.g., color, size, engraving text).",
+            "type": ["object", "null"],
+            "additionalProperties": { "type": "string" },
+            "default": null
+          }
+        }
+      }
+    },
+
+    "shippingAddress": {
+      "title": "Shipping Address",
+      "type": "object",
+      "required": ["fullName", "addressLine1", "city", "postalCode", "countryCode"],
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1 },
+        "addressLine1": { "type": "string", "minLength": 1 },
+        "addressLine2": { "type": ["string", "null"], "default": null },
+        "city": { "type": "string" },
+        "stateCode": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$", "default": null },
+        "postalCode": { "type": "string" },
+        "countryCode": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "phoneNumber": { "type": ["string", "null"], "default": null }
+      }
+    },
+
+    "promoCode": {
+      "title": "Promotional Code",
+      "description": "Optional discount or promotion code. Validated at order creation time.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Z0-9]{4,16}$",
+      "default": null
+    },
+
+    "notes": {
+      "title": "Order Notes",
+      "description": "Free-text notes from the customer for the fulfillment team. Max 500 characters.",
+      "type": ["string", "null"],
+      "maxLength": 500,
+      "default": null
+    }
+
+  },
+
+  "additionalProperties": false,
+
+  "examples": [
+    {
+      "customerId": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "idempotencyKey": "550e8400-e29b-41d4-a716-446655440000",
+      "items": [
+        { "sku": "WIDGET-BLUE-L", "quantity": 2 },
+        { "sku": "GADGET-PRO-V2", "quantity": 1, "customizations": { "engraving": "Happy Birthday!" } }
+      ],
+      "shippingAddress": {
+        "fullName": "Alice Johnson",
+        "addressLine1": "123 Main Street",
+        "city": "Portland",
+        "stateCode": "OR",
+        "postalCode": "97201",
+        "countryCode": "US"
+      },
+      "promoCode": "SAVE20",
+      "notes": "Please leave at the door."
+    }
+  ]
+}

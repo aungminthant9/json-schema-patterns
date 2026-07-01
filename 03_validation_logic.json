@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/validation-logic.json",
+  "title": "Advanced Validation Logic",
+  "description": "Demonstrates field-level validation logic including: sum constraints across fields, null-testing, conditional if/then/else, pattern matching, allOf/anyOf/oneOf composition, and dependent required fields.",
+  "type": "object",
+
+  "required": ["reportType", "amounts", "contact", "shippingMethod"],
+
+  "properties": {
+
+    "reportType": {
+      "title": "Report Type",
+      "description": "Determines which additional fields are required (see if/then conditionals below).",
+      "type": "string",
+      "enum": ["financial", "operational", "compliance"]
+    },
+
+    "amounts": {
+      "title": "Financial Amounts",
+      "description": "Three monetary components whose sum MUST equal totalAmount. This enforces a sum constraint across fields.",
+      "type": "object",
+      "required": ["principalAmount", "interestAmount", "feesAmount", "totalAmount"],
+      "properties": {
+        "principalAmount": {
+          "title": "Principal Amount",
+          "type": "number",
+          "minimum": 0,
+          "examples": [1000.00]
+        },
+        "interestAmount": {
+          "title": "Interest Amount",
+          "type": "number",
+          "minimum": 0,
+          "examples": [50.00]
+        },
+        "feesAmount": {
+          "title": "Fees Amount",
+          "type": "number",
+          "minimum": 0,
+          "examples": [25.00]
+        },
+        "totalAmount": {
+          "title": "Total Amount",
+          "description": "MUST equal principalAmount + interestAmount + feesAmount. Validation enforced at the API layer using this schema as the contract.",
+          "type": "number",
+          "minimum": 0,
+          "examples": [1075.00]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "contact": {
+      "title": "Contact Information",
+      "description": "Null-testing example: if contact is null, contactReason is required to explain why.",
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": ["string", "null"], "default": null }
+      },
+      "required": ["name", "email"],
+      "default": null
+    },
+
+    "contactReason": {
+      "title": "Reason Contact is Null",
+      "description": "Required when contact is null. Explains why no contact information is available.",
+      "type": ["string", "null"],
+      "default": null
+    },
+
+    "shippingMethod": {
+      "title": "Shipping Method",
+      "description": "Chosen delivery method. Drives conditional requirements via if/then/else.",
+      "type": "string",
+      "enum": ["standard", "express", "overnight", "pickup", "digital"]
+    },
+
+    "trackingNumber": {
+      "title": "Shipment Tracking Number",
+      "description": "Required for express and overnight shipping. Optional for standard. Not applicable for pickup/digital.",
+      "type": ["string", "null"],
+      "default": null
+    },
+
+    "pickupLocation": {
+      "title": "Pickup Location",
+      "description": "Required when shippingMethod is pickup.",
+      "type": ["string", "null"],
+      "default": null
+    },
+
+    "downloadUrl": {
+      "title": "Digital Download URL",
+      "description": "Required when shippingMethod is digital.",
+      "type": ["string", "null"],
+      "format": "uri",
+      "default": null
+    },
+
+    "financialPeriod": {
+      "title": "Financial Reporting Period",
+      "description": "Required when reportType is financial.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-Q[1-4]$",
+      "default": null,
+      "examples": ["2024-Q1", null]
+    },
+
+    "complianceFramework": {
+      "title": "Compliance Framework",
+      "description": "Required when reportType is compliance.",
+      "type": ["string", "null"],
+      "enum": ["SOC2", "ISO27001", "GDPR", "HIPAA", "PCI-DSS", null],
+      "default": null
+    },
+
+    "tags": {
+      "title": "Classification Tags",
+      "description": "anyOf example: tags must be either a non-empty array of strings OR null.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        { "type": "null" }
+      ],
+      "default": null
+    },
+
+    "priority": {
+      "title": "Priority Level",
+      "description": "oneOf example: priority is EITHER a number (1-5) OR a string label — never both.",
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 5 },
+        { "type": "string", "enum": ["low", "medium", "high", "critical"] }
+      ]
+    },
+
+    "auditFields": {
+      "title": "Audit Fields",
+      "description": "allOf example: must satisfy BOTH the base object structure AND the timestamp requirement.",
+      "allOf": [
+        {
+          "type": "object",
+          "required": ["createdBy"],
+          "properties": {
+            "createdBy": { "type": "string" },
+            "updatedBy": { "type": ["string", "null"], "default": null }
+          }
+        },
+        {
+          "required": ["createdAt"],
+          "properties": {
+            "createdAt": { "type": "string", "format": "date-time" },
+            "updatedAt": { "type": ["string", "null"], "format": "date-time", "default": null }
+          }
+        }
+      ]
+    }
+
+  },
+
+  "if": {
+    "properties": { "contact": { "type": "null" } },
+    "required": ["contact"]
+  },
+  "then": {
+    "required": ["contactReason"],
+    "properties": {
+      "contactReason": { "minLength": 5 }
+    }
+  },
+
+  "allOf": [
+    {
+      "if": {
+        "properties": { "shippingMethod": { "const": "pickup" } },
+        "required": ["shippingMethod"]
+      },
+      "then": {
+        "required": ["pickupLocation"],
+        "properties": { "pickupLocation": { "type": "string", "minLength": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "shippingMethod": { "const": "digital" } },
+        "required": ["shippingMethod"]
+      },
+      "then": {
+        "required": ["downloadUrl"],
+        "properties": { "downloadUrl": { "type": "string", "format": "uri" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "shippingMethod": { "enum": ["express", "overnight"] }
+        },
+        "required": ["shippingMethod"]
+      },
+      "then": {
+        "required": ["trackingNumber"],
+        "properties": { "trackingNumber": { "type": "string", "minLength": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "reportType": { "const": "financial" } },
+        "required": ["reportType"]
+      },
+      "then": {
+        "required": ["financialPeriod"],
+        "properties": { "financialPeriod": { "type": "string" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "reportType": { "const": "compliance" } },
+        "required": ["reportType"]
+      },
+      "then": {
+        "required": ["complianceFramework"],
+        "properties": { "complianceFramework": { "type": "string" } }
+      }
+    }
+  ]
+}

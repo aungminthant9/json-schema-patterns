@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/basic-data-types.json",
+  "title": "Basic Data Types & Field Documentation",
+  "description": "Demonstrates all core JSON Schema types, formats, and field-level documentation best practices. Every field includes a title, description, type, example, and appropriate constraints.",
+  "type": "object",
+
+  "required": ["id", "name", "email", "age", "isActive", "registeredAt", "score", "tags"],
+
+  "properties": {
+
+    "id": {
+      "title": "Record ID",
+      "description": "Globally unique identifier for this record. Must follow UUID v4 format.",
+      "type": "string",
+      "format": "uuid",
+      "examples": ["550e8400-e29b-41d4-a716-446655440000"]
+    },
+
+    "name": {
+      "title": "Full Name",
+      "description": "The person's full legal name. Must be between 2 and 100 characters.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 100,
+      "examples": ["Alice Johnson"]
+    },
+
+    "email": {
+      "title": "Email Address",
+      "description": "Primary contact email address. Must be a valid RFC 5322 email format.",
+      "type": "string",
+      "format": "email",
+      "examples": ["alice@example.com"]
+    },
+
+    "age": {
+      "title": "Age",
+      "description": "Age of the person in years. Must be between 0 and 150.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 150,
+      "examples": [30]
+    },
+
+    "isActive": {
+      "title": "Active Status",
+      "description": "Whether this record is currently active in the system.",
+      "type": "boolean",
+      "default": true,
+      "examples": [true]
+    },
+
+    "registeredAt": {
+      "title": "Registration Date-Time",
+      "description": "ISO 8601 date-time when this record was first created.",
+      "type": "string",
+      "format": "date-time",
+      "examples": ["2024-03-15T09:30:00Z"]
+    },
+
+    "birthDate": {
+      "title": "Date of Birth",
+      "description": "Optional date of birth in YYYY-MM-DD format. May be null if not provided.",
+      "type": ["string", "null"],
+      "format": "date",
+      "default": null,
+      "examples": ["1994-06-21", null]
+    },
+
+    "score": {
+      "title": "Performance Score",
+      "description": "Floating-point score between 0.0 and 100.0 inclusive.",
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "multipleOf": 0.01,
+      "examples": [87.50]
+    },
+
+    "role": {
+      "title": "User Role",
+      "description": "The access role assigned to this user. Restricted to known values.",
+      "type": "string",
+      "enum": ["admin", "editor", "viewer", "guest"],
+      "default": "viewer",
+      "examples": ["editor"]
+    },
+
+    "website": {
+      "title": "Personal Website",
+      "description": "Optional URL of the user's personal or professional website.",
+      "type": ["string", "null"],
+      "format": "uri",
+      "default": null,
+      "examples": ["https://alice.dev", null]
+    },
+
+    "tags": {
+      "title": "Tags",
+      "description": "A list of descriptive labels. Must contain at least one tag, all lowercase, no duplicates.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+$",
+        "maxLength": 30
+      },
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "examples": [["backend", "json-schema", "api-design"]]
+    },
+
+    "metadata": {
+      "title": "Arbitrary Metadata",
+      "description": "Optional key-value map of additional properties. Keys must be strings; values can be any type.",
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "default": null,
+      "examples": [{"source": "import", "version": 2}]
+    }
+
+  },
+
+  "additionalProperties": false
+}
